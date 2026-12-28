@@ -453,7 +453,15 @@ async function loadMyOrders() {
     return;
   }
 
-  const orders = data || [];
+  const rawOrders = data || [];
+  const orders = rawOrders.filter(o => {
+    if (o.order_type === 'take-out') {
+      const status = String(o.status || '').trim().toLowerCase();
+      return status !== 'delivered' && status !== 'cancelled';
+    }
+    return true;
+  });
+
   hasPlacedOrderInSession = orders.length > 0;
 
   if (orders.length === 0 && !assignedTable) {
