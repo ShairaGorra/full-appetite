@@ -533,6 +533,53 @@
       loadOrders();
     }
 
+    function attachPasswordToggles(root = document) {
+      root.querySelectorAll('input[type="password"], input[data-password-toggle]').forEach((input) => {
+        if (input.dataset.passwordToggle === 'true') return;
+        input.dataset.passwordToggle = 'true';
+
+        const existingBtn = input.parentElement?.querySelector(
+          `button[data-toggle-password="${input.id}"]`
+        );
+
+        let wrapper = input.parentElement;
+        if (!wrapper || !wrapper.classList.contains('password-field')) {
+          wrapper = document.createElement('div');
+          wrapper.className = 'password-field';
+          input.parentNode.insertBefore(wrapper, input);
+          wrapper.appendChild(input);
+        }
+
+        const btn = existingBtn || document.createElement('button');
+        btn.type = 'button';
+        btn.className = 'password-toggle-btn';
+        btn.textContent = 'Show';
+        btn.setAttribute('aria-label', 'Show password');
+        btn.setAttribute('aria-pressed', 'false');
+
+        btn.addEventListener('click', () => {
+          const showing = input.type === 'text';
+          input.type = showing ? 'password' : 'text';
+          btn.textContent = showing ? 'Show' : 'Hide';
+          btn.setAttribute('aria-label', showing ? 'Show password' : 'Hide password');
+          btn.setAttribute('aria-pressed', String(!showing));
+        });
+
+        if (!existingBtn) {
+          wrapper.appendChild(btn);
+        }
+      });
+    }
+
+    const authGateEl = document.getElementById('auth-gate');
+    if (authGateEl) {
+      new MutationObserver(() => attachPasswordToggles(authGateEl)).observe(authGateEl, {
+        childList: true,
+        subtree: true
+      });
+    }
+    attachPasswordToggles(document);
+
     requireRole(['staff', 'admin'], async () => {
       const { data: { session } } = await db.auth.getSession();
       staffUserId = session?.user?.id || null;

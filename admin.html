@@ -26,41 +26,144 @@
       <div class="app-shell">
         <aside class="sidebar">
           <button type="button" class="side-btn active" data-tab="dashboard">Dashboard</button>
-          <button type="button" class="side-btn" data-tab="sales">Sales</button>
+          <button type="button" class="side-btn" data-tab="sales">Sales &amp; Reports</button>
           <button type="button" class="side-btn" data-tab="menu">Item Menu</button>
-          <button type="button" class="side-btn" data-tab="orders">Orders</button>
+          <button type="button" class="side-btn" data-tab="orders">Orders Log</button>
           <button type="button" class="side-btn" data-tab="settings">Staff &amp; Settings</button>
         </aside>
 
         <section>
+          <!-- DASHBOARD -->
           <div id="tab-dashboard" class="admin-tab">
             <div class="kpi-grid">
               <div class="kpi-card">
-                <span>Total Orders</span>
+                <span>Today's Orders</span>
+                <strong id="kpi-today-orders">0</strong>
+              </div>
+              <div class="kpi-card">
+                <span>Today's Revenue</span>
+                <strong id="kpi-today-revenue">₱0.00</strong>
+              </div>
+              <div class="kpi-card">
+                <span>All-Time Revenue</span>
+                <strong id="kpi-revenue">₱0.00</strong>
+              </div>
+              <div class="kpi-card">
+                <span>Total Valid Orders</span>
                 <strong id="kpi-orders">0</strong>
               </div>
               <div class="kpi-card">
-                <span>Total Cash / Revenue</span>
-                <strong id="kpi-revenue">₱0.00</strong>
+                <span>Cancelled Orders</span>
+                <strong id="kpi-cancelled">0</strong>
               </div>
               <div class="kpi-card">
                 <span>Active Menu Items</span>
                 <strong id="kpi-foods">0</strong>
               </div>
             </div>
+
             <div class="panel-card">
-              <h2>Recent Orders</h2>
-              <div id="dashboard-recent-orders"></div>
+              <div style="display:flex;justify-content:space-between;align-items:center;gap:12px;flex-wrap:wrap;margin-bottom:12px;">
+                <h2 style="margin:0;border:none;padding:0;">Recent Orders</h2>
+                <button type="button" class="small-btn" onclick="loadAdminData()">Refresh</button>
+              </div>
+              <div class="table-wrap">
+                <table class="report-table">
+                  <thead>
+                    <tr>
+                      <th>Order #</th>
+                      <th>Date</th>
+                      <th>Time</th>
+                      <th>Customer</th>
+                      <th>Type / Table</th>
+                      <th>Payment</th>
+                      <th>Status</th>
+                      <th class="num">Total</th>
+                    </tr>
+                  </thead>
+                  <tbody id="dashboard-recent-orders"></tbody>
+                </table>
+              </div>
             </div>
           </div>
 
+          <!-- SALES & REPORTS -->
           <div id="tab-sales" class="admin-tab" style="display:none;">
             <div class="panel-card">
-              <h2>Sales Breakdown</h2>
-              <div id="sales-breakdown"></div>
+              <div style="display:flex;justify-content:space-between;align-items:center;gap:12px;flex-wrap:wrap;margin-bottom:14px;">
+                <h2 style="margin:0;border:none;padding:0;">Sales Report &amp; Filters</h2>
+                <button type="button" class="primary-btn" onclick="exportFilteredOrdersCSV()">Export CSV</button>
+              </div>
+
+              <div class="report-filters">
+                <input type="date" id="report-from" aria-label="From date">
+                <input type="date" id="report-to" aria-label="To date">
+                <select id="report-type" aria-label="Order type">
+                  <option value="all">All Types</option>
+                  <option value="dine-in">Dine-In</option>
+                  <option value="take-out">Take-Out</option>
+                  <option value="delivery">Delivery</option>
+                </select>
+                <select id="report-payment" aria-label="Payment method">
+                  <option value="all">All Payments</option>
+                  <option value="Cash">Cash</option>
+                  <option value="GCash">GCash</option>
+                </select>
+                <select id="report-status" aria-label="Order status">
+                  <option value="all">All Statuses</option>
+                  <option value="Pending">Pending</option>
+                  <option value="Preparing">Preparing</option>
+                  <option value="Ready to Serve">Ready to Serve</option>
+                  <option value="Out for Delivery">Out for Delivery</option>
+                  <option value="Delivered">Delivered</option>
+                  <option value="Cancelled">Cancelled</option>
+                </select>
+                <button type="button" class="small-btn" onclick="resetReportFilters()">Reset</button>
+              </div>
+
+              <div id="sales-breakdown" style="margin-top:16px;"></div>
+            </div>
+
+            <div class="panel-card">
+              <h2>Top Selling Items (Filtered Period)</h2>
+              <div class="table-wrap">
+                <table class="report-table">
+                  <thead>
+                    <tr>
+                      <th>Item</th>
+                      <th class="num">Qty Sold</th>
+                      <th class="num">Gross Sales</th>
+                    </tr>
+                  </thead>
+                  <tbody id="top-items-body"></tbody>
+                </table>
+              </div>
+            </div>
+
+            <div class="panel-card">
+              <h2>Recorded Orders Table (Filtered)</h2>
+              <div class="table-wrap">
+                <table class="report-table">
+                  <thead>
+                    <tr>
+                      <th>Order #</th>
+                      <th>Date</th>
+                      <th>Time</th>
+                      <th>Customer</th>
+                      <th>Type / Table</th>
+                      <th>Items</th>
+                      <th>Payment</th>
+                      <th>Status</th>
+                      <th class="num">Total</th>
+                    </tr>
+                  </thead>
+                  <tbody id="sales-orders-body"></tbody>
+                </table>
+              </div>
             </div>
           </div>
 
+          <!-- ITEM MENU -->
           <div id="tab-menu" class="admin-tab" style="display:none;">
             <div class="panel-card">
               <h2 id="food-form-title">Add New Food Item</h2>
@@ -75,6 +178,16 @@
                 </select>
                 <input type="number" step="0.01" id="food-price" placeholder="Price in PHP (e.g., 150.00)" required>
                 <input type="text" id="food-image" placeholder="Image URL (optional)">
+                <div id="food-image-preview-wrap" class="menu-image-preview-wrap" style="grid-column: 1 / -1;">
+                  <img
+                    id="food-image-preview"
+                    src="https://placehold.co/600x400?text=Full+Appetite"
+                    alt="Menu item preview"
+                    class="menu-preview-img"
+                    onerror="this.onerror=null;this.src='https://placehold.co/600x400?text=Full+Appetite';"
+                  >
+                  <small>Image preview (falls back to placeholder if blank or invalid)</small>
+                </div>
                 <textarea id="food-desc" placeholder="Short description" rows="2"></textarea>
                 <div class="order-actions">
                   <button type="submit" class="primary-btn" id="food-submit-btn">Add to Menu</button>
@@ -89,19 +202,38 @@
             </div>
           </div>
 
+          <!-- ORDERS LOG -->
           <div id="tab-orders" class="admin-tab" style="display:none;">
             <div class="panel-card">
-              <h2>All Orders (Includes Cancelled in Reports)</h2>
+              <div style="display:flex;justify-content:space-between;align-items:center;gap:12px;flex-wrap:wrap;margin-bottom:14px;">
+                <h2 style="margin:0;border:none;padding:0;">All Orders (Manage &amp; History)</h2>
+                <button type="button" class="small-btn" onclick="loadAdminData()">Refresh</button>
+              </div>
+              <div class="report-filters" style="margin-bottom:14px;">
+                <input type="text" id="orders-search" placeholder="Search order #, customer, table...">
+                <select id="orders-status-filter" aria-label="Filter orders by status">
+                  <option value="all">All Statuses</option>
+                  <option value="Pending">Pending</option>
+                  <option value="Preparing">Preparing</option>
+                  <option value="Ready to Serve">Ready to Serve</option>
+                  <option value="Delivered">Delivered</option>
+                  <option value="Cancelled">Cancelled</option>
+                </select>
+              </div>
               <div id="admin-orders-list"></div>
             </div>
           </div>
 
+          <!-- STAFF & SETTINGS -->
           <div id="tab-settings" class="admin-tab" style="display:none;">
             <div class="panel-card">
               <h2>Add New Staff Account</h2>
               <form id="create-staff-form" class="panel-form">
                 <input type="email" id="staff-email" placeholder="Staff Email" required>
-                <input type="password" id="staff-password" placeholder="Temporary Password (min 6 chars)" minlength="6" required>
+                <div class="password-field">
+                  <input type="password" id="staff-password" placeholder="Temporary Password (min 6 chars)" minlength="6" required>
+                  <button type="button" class="password-toggle-btn" data-toggle-password="staff-password" aria-label="Show password" aria-pressed="false">Show</button>
+                </div>
                 <button type="submit" class="primary-btn">Create Staff</button>
               </form>
               <p id="staff-create-status" style="margin-top:10px;font-size:0.9rem;"></p>
@@ -120,6 +252,8 @@
   <script src="config.js"></script>
   <script src="auth-guard.js"></script>
   <script>
+    const FOOD_PLACEHOLDER_IMG = 'https://placehold.co/600x400?text=Full+Appetite';
+
     let adminFoods = [];
     let adminOrders = [];
 
@@ -133,28 +267,60 @@
       });
     });
 
+    function normalizeType(order) {
+      if (order.order_type === 'dine-in' || order.table_number) return 'dine-in';
+      if (order.order_type === 'take-out') return 'take-out';
+      return 'delivery';
+    }
+
     function formatOrderLocation(order) {
-      if (order.order_type === 'dine-in' || order.table_number) {
-        return `Dine-In • Table ${order.table_number || '?'}`;
-      }
-      if (order.order_type === 'take-out') {
-        return 'Take-Out • Counter Pickup';
-      }
+      const type = normalizeType(order);
+      if (type === 'dine-in') return `Dine-In • Table ${order.table_number || '?'}`;
+      if (type === 'take-out') return 'Take-Out';
       return `Delivery • ${order.delivery_address || ''}`;
+    }
+
+    function formatOrderDate(isoString) {
+      if (!isoString) return '—';
+      const date = new Date(isoString);
+      if (Number.isNaN(date.getTime())) return '—';
+      return date.toLocaleDateString('en-PH', {
+        timeZone: 'Asia/Manila',
+        year: 'numeric',
+        month: 'short',
+        day: 'numeric'
+      });
+    }
+
+    function formatOrderTime(isoString) {
+      if (!isoString) return '—';
+      const date = new Date(isoString);
+      if (Number.isNaN(date.getTime())) return '—';
+      return date.toLocaleTimeString('en-PH', {
+        timeZone: 'Asia/Manila',
+        hour: '2-digit',
+        minute: '2-digit'
+      });
     }
 
     function formatOrderTimestamp(isoString) {
       if (!isoString) return 'Time unavailable';
+      return `${formatOrderDate(isoString)} • ${formatOrderTime(isoString)}`;
+    }
+
+    function toManilaDateInput(isoString) {
+      if (!isoString) return '';
       const date = new Date(isoString);
-      if (Number.isNaN(date.getTime())) return 'Time unavailable';
-      return date.toLocaleString('en-PH', {
-        timeZone: 'Asia/Manila',
-        year: 'numeric',
-        month: 'short',
-        day: 'numeric',
-        hour: '2-digit',
-        minute: '2-digit'
-      });
+      if (Number.isNaN(date.getTime())) return '';
+      return date.toLocaleDateString('en-CA', { timeZone: 'Asia/Manila' });
+    }
+
+    function escapeHtml(text) {
+      return String(text ?? '')
+        .replace(/&/g, '&amp;')
+        .replace(/</g, '&lt;')
+        .replace(/>/g, '&gt;')
+        .replace(/"/g, '&quot;');
     }
 
     async function loadAdminData() {
@@ -177,76 +343,241 @@
     }
 
     function renderKPIs() {
+      const todayKey = toManilaDateInput(new Date().toISOString());
       const validOrders = adminOrders.filter(o => o.status !== 'Cancelled');
+      const cancelledOrders = adminOrders.filter(o => o.status === 'Cancelled');
+      const todayValid = validOrders.filter(o => toManilaDateInput(o.created_at) === todayKey);
+
       const totalRevenue = validOrders.reduce((sum, o) => sum + Number(o.total_amount || 0), 0);
+      const todayRevenue = todayValid.reduce((sum, o) => sum + Number(o.total_amount || 0), 0);
       const activeFoods = adminFoods.filter(f => f.is_available).length;
 
-      document.getElementById('kpi-orders').textContent = validOrders.length;
+      document.getElementById('kpi-today-orders').textContent = todayValid.length;
+      document.getElementById('kpi-today-revenue').textContent = `₱${todayRevenue.toFixed(2)}`;
       document.getElementById('kpi-revenue').textContent = `₱${totalRevenue.toFixed(2)}`;
+      document.getElementById('kpi-orders').textContent = validOrders.length;
+      document.getElementById('kpi-cancelled').textContent = cancelledOrders.length;
       document.getElementById('kpi-foods').textContent = activeFoods;
 
-      document.getElementById('dashboard-recent-orders').innerHTML = adminOrders.slice(0, 5).map(o => `
-        <div class="menu-manage-row">
-          <div>
-            <strong>Order #${o.id} — ${o.customer_name}</strong> (${formatOrderLocation(o)})<br>
-            <small>${o.status} • ${o.payment_method} • ${formatOrderTimestamp(o.created_at)}</small>
-          </div>
-          <strong>₱${Number(o.total_amount).toFixed(2)}</strong>
-        </div>
-      `).join('') || '<p class="empty-msg">No orders yet.</p>';
+      const recent = adminOrders.slice(0, 10);
+      document.getElementById('dashboard-recent-orders').innerHTML = recent.length
+        ? recent.map(o => `
+            <tr>
+              <td><strong>#${o.id}</strong></td>
+              <td>${formatOrderDate(o.created_at)}</td>
+              <td>${formatOrderTime(o.created_at)}</td>
+              <td>${escapeHtml(o.customer_name)}</td>
+              <td>${escapeHtml(formatOrderLocation(o))}</td>
+              <td>${escapeHtml(o.payment_method || '—')}</td>
+              <td><span class="status-badge ${o.status}">${escapeHtml(o.status)}</span></td>
+              <td class="num"><strong>₱${Number(o.total_amount || 0).toFixed(2)}</strong></td>
+            </tr>
+          `).join('')
+        : '<tr><td colspan="8" class="empty-msg">No orders yet.</td></tr>';
     }
 
+    function getFilteredReportOrders() {
+      const from = document.getElementById('report-from').value;
+      const to = document.getElementById('report-to').value;
+      const type = document.getElementById('report-type').value;
+      const payment = document.getElementById('report-payment').value;
+      const status = document.getElementById('report-status').value;
+
+      return adminOrders.filter(o => {
+        const orderDay = toManilaDateInput(o.created_at);
+        if (from && orderDay && orderDay < from) return false;
+        if (to && orderDay && orderDay > to) return false;
+        if (type !== 'all' && normalizeType(o) !== type) return false;
+        if (payment !== 'all' && (o.payment_method || '') !== payment) return false;
+        if (status !== 'all' && o.status !== status) return false;
+        return true;
+      });
+    }
+
+    function resetReportFilters() {
+      document.getElementById('report-from').value = '';
+      document.getElementById('report-to').value = '';
+      document.getElementById('report-type').value = 'all';
+      document.getElementById('report-payment').value = 'all';
+      document.getElementById('report-status').value = 'all';
+      renderSales();
+    }
+
+    ['report-from', 'report-to', 'report-type', 'report-payment', 'report-status'].forEach(id => {
+      document.getElementById(id).addEventListener('change', renderSales);
+    });
+
     function renderSales() {
+      const filtered = getFilteredReportOrders();
       const byType = { 'dine-in': 0, 'take-out': 0, delivery: 0 };
       const byPayment = {};
+      const itemMap = {};
+      let validCount = 0;
+      let validTotal = 0;
       let cancelledCount = 0;
       let cancelledAmount = 0;
 
-      for (const o of adminOrders) {
+      for (const o of filtered) {
         const amt = Number(o.total_amount || 0);
         if (o.status === 'Cancelled') {
           cancelledCount += 1;
           cancelledAmount += amt;
           continue;
         }
-        const typeKey = o.order_type === 'dine-in'
-          ? 'dine-in'
-          : (o.order_type === 'take-out' ? 'take-out' : 'delivery');
-        byType[typeKey] += amt;
+        validCount += 1;
+        validTotal += amt;
+        byType[normalizeType(o)] += amt;
         const payKey = o.payment_method || 'Other';
         byPayment[payKey] = (byPayment[payKey] || 0) + amt;
+
+        for (const item of (o.order_items || [])) {
+          const key = item.food_name || 'Unknown Item';
+          if (!itemMap[key]) itemMap[key] = { qty: 0, sales: 0 };
+          const qty = Number(item.quantity || 0);
+          itemMap[key].qty += qty;
+          itemMap[key].sales += Number(item.price || 0) * qty;
+        }
       }
 
       document.getElementById('sales-breakdown').innerHTML = `
-        <p><strong>Dine-In Sales:</strong> ₱${byType['dine-in'].toFixed(2)}</p>
-        <p><strong>Take-Out Sales:</strong> ₱${byType['take-out'].toFixed(2)}</p>
-        ${byType.delivery > 0 ? `<p><strong>Delivery Sales:</strong> ₱${byType.delivery.toFixed(2)}</p>` : ''}
-        <hr style="margin:12px 0;">
-        ${Object.entries(byPayment).map(([method, sum]) => `
-          <p><strong>${method}:</strong> ₱${sum.toFixed(2)}</p>
-        `).join('') || '<p class="empty-msg">No sales recorded yet.</p>'}
-        <hr style="margin:12px 0;">
-        <p><strong>Cancelled Orders (Excluded from Revenue):</strong> ${cancelledCount} (₱${cancelledAmount.toFixed(2)})</p>
+        <div class="kpi-grid">
+          <div class="kpi-card">
+            <span>Filtered Valid Orders</span>
+            <strong>${validCount}</strong>
+          </div>
+          <div class="kpi-card">
+            <span>Filtered Gross Revenue</span>
+            <strong>₱${validTotal.toFixed(2)}</strong>
+          </div>
+          <div class="kpi-card">
+            <span>Cancelled (Excluded)</span>
+            <strong>${cancelledCount} (₱${cancelledAmount.toFixed(2)})</strong>
+          </div>
+        </div>
+        <div class="report-summary-row">
+          <div>
+            <strong>By Order Type:</strong><br>
+            Dine-In: ₱${byType['dine-in'].toFixed(2)} &nbsp;|&nbsp;
+            Take-Out: ₱${byType['take-out'].toFixed(2)}
+            ${byType.delivery > 0 ? ` &nbsp;|&nbsp; Delivery: ₱${byType.delivery.toFixed(2)}` : ''}
+          </div>
+          <div>
+            <strong>By Payment Method:</strong><br>
+            ${Object.entries(byPayment).map(([method, sum]) => `${escapeHtml(method)}: ₱${sum.toFixed(2)}`).join(' &nbsp;|&nbsp; ') || 'No sales in this filter.'}
+          </div>
+        </div>
       `;
+
+      const topItems = Object.entries(itemMap).sort((a, b) => b[1].qty - a[1].qty);
+      document.getElementById('top-items-body').innerHTML = topItems.length
+        ? topItems.map(([name, info]) => `
+            <tr>
+              <td>${escapeHtml(name)}</td>
+              <td class="num">${info.qty}</td>
+              <td class="num">₱${info.sales.toFixed(2)}</td>
+            </tr>
+          `).join('')
+        : '<tr><td colspan="3" class="empty-msg">No items sold for this filter.</td></tr>';
+
+      document.getElementById('sales-orders-body').innerHTML = filtered.length
+        ? filtered.map(o => {
+            const itemsSummary = (o.order_items || [])
+              .map(i => `${i.quantity}x ${escapeHtml(i.food_name)}`)
+              .join(', ') || '—';
+            return `
+              <tr>
+                <td><strong>#${o.id}</strong></td>
+                <td>${formatOrderDate(o.created_at)}</td>
+                <td>${formatOrderTime(o.created_at)}</td>
+                <td>${escapeHtml(o.customer_name)}</td>
+                <td>${escapeHtml(formatOrderLocation(o))}</td>
+                <td class="items-cell">${itemsSummary}</td>
+                <td>${escapeHtml(o.payment_method || '—')}</td>
+                <td><span class="status-badge ${o.status}">${escapeHtml(o.status)}</span></td>
+                <td class="num"><strong>₱${Number(o.total_amount || 0).toFixed(2)}</strong></td>
+              </tr>
+            `;
+          }).join('')
+        : '<tr><td colspan="9" class="empty-msg">No orders match these filters.</td></tr>';
+    }
+
+    function exportFilteredOrdersCSV() {
+      const filtered = getFilteredReportOrders();
+      if (!filtered.length) {
+        alert('No orders to export for the current filters.');
+        return;
+      }
+
+      const headers = ['Order ID', 'Date', 'Time', 'Customer', 'Type / Table', 'Items', 'Payment', 'Status', 'Total (PHP)'];
+      const rows = filtered.map(o => {
+        const itemsText = (o.order_items || [])
+          .map(i => `${i.quantity}x ${i.food_name}`)
+          .join('; ');
+        return [
+          o.id,
+          formatOrderDate(o.created_at),
+          formatOrderTime(o.created_at),
+          o.customer_name || '',
+          formatOrderLocation(o),
+          itemsText,
+          o.payment_method || '',
+          o.status || '',
+          Number(o.total_amount || 0).toFixed(2)
+        ];
+      });
+
+      const csv = [headers, ...rows]
+        .map(row => row.map(val => `"${String(val).replace(/"/g, '""')}"`).join(','))
+        .join('\n');
+
+      const blob = new Blob([csv], { type: 'text/csv;charset=utf-8;' });
+      const url = URL.createObjectURL(blob);
+      const a = document.createElement('a');
+      a.href = url;
+      a.download = `full-appetite-orders-${toManilaDateInput(new Date().toISOString())}.csv`;
+      a.click();
+      URL.revokeObjectURL(url);
     }
 
     function renderMenuManage() {
-      document.getElementById('manage-list').innerHTML = adminFoods.map(food => `
-        <div class="menu-manage-row">
-          <div>
-            <strong>${food.name}</strong> (${food.category}) — ₱${Number(food.price).toFixed(2)}<br>
-            <small>${food.is_available ? 'Available' : 'Sold Out'}</small>
+      document.getElementById('manage-list').innerHTML = adminFoods.map(food => {
+        const imgSrc = escapeHtml(food.image_url || FOOD_PLACEHOLDER_IMG);
+        return `
+          <div class="menu-manage-row">
+            <div class="menu-manage-item">
+              <img
+                src="${imgSrc}"
+                alt="${escapeHtml(food.name)}"
+                class="menu-thumb"
+                onerror="this.onerror=null;this.src='${FOOD_PLACEHOLDER_IMG}';"
+              >
+              <div>
+                <strong>${escapeHtml(food.name)}</strong> (${escapeHtml(food.category)}) — ₱${Number(food.price).toFixed(2)}<br>
+                <small>${food.is_available ? 'Available' : 'Sold Out'}</small>
+              </div>
+            </div>
+            <div class="order-actions">
+              <button type="button" class="small-btn" onclick="startEditFood(${food.id})">Edit</button>
+              <button type="button" class="small-btn" onclick="toggleAvailability(${food.id}, ${!food.is_available})">
+                ${food.is_available ? 'Mark Sold Out' : 'Mark Available'}
+              </button>
+              <button type="button" class="small-btn danger" onclick="deleteFood(${food.id})">Delete</button>
+            </div>
           </div>
-          <div class="order-actions">
-            <button type="button" class="small-btn" onclick="startEditFood(${food.id})">Edit</button>
-            <button type="button" class="small-btn" onclick="toggleAvailability(${food.id}, ${!food.is_available})">
-              ${food.is_available ? 'Mark Sold Out' : 'Mark Available'}
-            </button>
-            <button type="button" class="small-btn danger" onclick="deleteFood(${food.id})">Delete</button>
-          </div>
-        </div>
-      `).join('') || '<p class="empty-msg">No menu items yet.</p>';
+        `;
+      }).join('') || '<p class="empty-msg">No menu items yet.</p>';
     }
+
+    const foodImageInput = document.getElementById('food-image');
+    const foodImagePreview = document.getElementById('food-image-preview');
+
+    function syncFoodImagePreview() {
+      if (!foodImageInput || !foodImagePreview) return;
+      const val = foodImageInput.value.trim();
+      foodImagePreview.src = val || FOOD_PLACEHOLDER_IMG;
+    }
+
+    foodImageInput.addEventListener('input', syncFoodImagePreview);
 
     function startEditFood(id) {
       const food = adminFoods.find(f => f.id === id);
@@ -260,6 +591,7 @@
       document.getElementById('food-form-title').textContent = `Edit Food #${food.id}`;
       document.getElementById('food-submit-btn').textContent = 'Save Changes';
       document.getElementById('cancel-edit-btn').style.display = 'inline-block';
+      syncFoodImagePreview();
     }
 
     function resetFoodForm() {
@@ -268,6 +600,7 @@
       document.getElementById('food-form-title').textContent = 'Add New Food Item';
       document.getElementById('food-submit-btn').textContent = 'Add to Menu';
       document.getElementById('cancel-edit-btn').style.display = 'none';
+      syncFoodImagePreview();
     }
 
     document.getElementById('food-form').addEventListener('submit', async (e) => {
@@ -306,32 +639,45 @@
       loadAdminData();
     }
 
+    document.getElementById('orders-search').addEventListener('input', renderAdminOrders);
+    document.getElementById('orders-status-filter').addEventListener('change', renderAdminOrders);
+
     function renderAdminOrders() {
-      document.getElementById('admin-orders-list').innerHTML = adminOrders.map(order => {
+      const q = (document.getElementById('orders-search')?.value || '').trim().toLowerCase();
+      const statusFilter = document.getElementById('orders-status-filter')?.value || 'all';
+
+      const list = adminOrders.filter(o => {
+        if (statusFilter !== 'all' && o.status !== statusFilter) return false;
+        if (!q) return true;
+        const haystack = `#${o.id} ${o.customer_name || ''} ${formatOrderLocation(o)} ${o.payment_method || ''}`.toLowerCase();
+        return haystack.includes(q);
+      });
+
+      document.getElementById('admin-orders-list').innerHTML = list.map(order => {
         const isLocked = order.status === 'Delivered' || order.status === 'Cancelled';
         return `
           <div class="order-card ${order.status === 'Delivered' ? 'delivered' : ''}">
             <div class="order-top">
-              <h3>Order #${order.id} — ${order.customer_name}</h3>
-              <span class="status-badge ${order.status}">${order.status}</span>
+              <h3>Order #${order.id} — ${escapeHtml(order.customer_name)}</h3>
+              <span class="status-badge ${order.status}">${escapeHtml(order.status)}</span>
             </div>
-            <p><strong>${formatOrderLocation(order)}</strong> | <strong>Payment:</strong> ${order.payment_method}</p>
-            <p><small>Placed: ${formatOrderTimestamp(order.created_at)}</small></p>
+            <p><strong>${escapeHtml(formatOrderLocation(order))}</strong> | <strong>Payment:</strong> ${escapeHtml(order.payment_method || '—')}</p>
+            <p><small>Recorded: ${formatOrderTimestamp(order.created_at)}</small></p>
             <ul class="order-items-list">
               ${(order.order_items || []).map(item => `
-                <li>${item.quantity}x ${item.food_name} — ₱${(item.price * item.quantity).toFixed(2)}</li>
+                <li>${item.quantity}x ${escapeHtml(item.food_name)} — ₱${(item.price * item.quantity).toFixed(2)}</li>
               `).join('')}
             </ul>
             <p><strong>Total: ₱${Number(order.total_amount).toFixed(2)}</strong></p>
             <div class="order-actions">
               <button type="button" class="small-btn" ${isLocked ? 'disabled' : ''} onclick="updateAdminOrderStatus(${order.id}, 'Preparing')">Preparing</button>
-              <button type="button" class="small-btn" ${isLocked ? 'disabled' : ''} onclick="updateAdminOrderStatus(${order.id}, 'Out for Delivery')">Out for Delivery</button>
+              <button type="button" class="small-btn" ${isLocked ? 'disabled' : ''} onclick="updateAdminOrderStatus(${order.id}, 'Ready to Serve')">Ready to Serve</button>
               <button type="button" class="small-btn deliver" ${isLocked ? 'disabled' : ''} onclick="updateAdminOrderStatus(${order.id}, 'Delivered')">Mark Delivered</button>
               <button type="button" class="small-btn danger" ${isLocked ? 'disabled' : ''} onclick="cancelOrderAdmin(${order.id})">Cancel Order</button>
             </div>
           </div>
         `;
-      }).join('') || '<p class="empty-msg">No orders yet.</p>';
+      }).join('') || '<p class="empty-msg">No matching orders found.</p>';
     }
 
     async function updateAdminOrderStatus(orderId, status) {
@@ -364,8 +710,8 @@
       }
       box.innerHTML = data.map(p => `
         <div class="menu-manage-row">
-          <span>${p.id}</span>
-          <strong>${p.role}</strong>
+          <span>${escapeHtml(p.id)}</span>
+          <strong>${escapeHtml(p.role)}</strong>
         </div>
       `).join('');
     }
@@ -399,6 +745,53 @@
       e.target.reset();
       loadProfiles();
     });
+
+    function attachPasswordToggles(root = document) {
+      root.querySelectorAll('input[type="password"], input[data-password-toggle]').forEach((input) => {
+        if (input.dataset.passwordToggle === 'true') return;
+        input.dataset.passwordToggle = 'true';
+
+        const existingBtn = input.parentElement?.querySelector(
+          `button[data-toggle-password="${input.id}"]`
+        );
+
+        let wrapper = input.parentElement;
+        if (!wrapper || !wrapper.classList.contains('password-field')) {
+          wrapper = document.createElement('div');
+          wrapper.className = 'password-field';
+          input.parentNode.insertBefore(wrapper, input);
+          wrapper.appendChild(input);
+        }
+
+        const btn = existingBtn || document.createElement('button');
+        btn.type = 'button';
+        btn.className = 'password-toggle-btn';
+        btn.textContent = 'Show';
+        btn.setAttribute('aria-label', 'Show password');
+        btn.setAttribute('aria-pressed', 'false');
+
+        btn.addEventListener('click', () => {
+          const showing = input.type === 'text';
+          input.type = showing ? 'password' : 'text';
+          btn.textContent = showing ? 'Show' : 'Hide';
+          btn.setAttribute('aria-label', showing ? 'Show password' : 'Hide password');
+          btn.setAttribute('aria-pressed', String(!showing));
+        });
+
+        if (!existingBtn) {
+          wrapper.appendChild(btn);
+        }
+      });
+    }
+
+    const authGateEl = document.getElementById('auth-gate');
+    if (authGateEl) {
+      new MutationObserver(() => attachPasswordToggles(authGateEl)).observe(authGateEl, {
+        childList: true,
+        subtree: true
+      });
+    }
+    attachPasswordToggles(document);
 
     requireRole(['admin'], loadAdminData, 'Admin');
   </script>
