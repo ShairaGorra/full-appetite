@@ -8,6 +8,7 @@ let assignedTable = null;
 let pendingFoodId = null;
 let standbyTimer = null;
 let queueChannel = null;
+let hasPlacedOrderInSession = false;
 
 const CART_STORAGE_KEY = 'full_appetite_cart';
 const DEVICE_ID_KEY = 'full_appetite_device_id';
@@ -214,6 +215,7 @@ function glowCartOnAdd() {
 
 function openModeModal(foodId) {
   pendingFoodId = foodId;
+  if (cartDrawer) cartDrawer.classList.remove('open');
   if (modeModal) modeModal.style.display = 'flex';
 }
 
@@ -359,26 +361,41 @@ function syncClearCartButton() {
   clearCartBtn.disabled = cart.length === 0;
 }
 
-function clearCart() {
+async function resetModeForFirstOrderIfNeeded() {
+  if (hasPlacedOrderInSession) return;
+  if (!orderMode && !assignedTable) return;
+
+  const hadAssignedTable = Boolean(assignedTable);
+  stopStandbyPolling();
+  orderMode = null;
+  assignedTable = null;
+  pendingFoodId = null;
+  localStorage.removeItem(CUSTOMER_NAME_KEY);
+  if (custNameEl) custNameEl.value = '';
+  saveSessionState();
+  updateModeSummary();
+  syncCustomerNameLock();
+  setStandbyUI(null);
+
+  if (hadAssignedTable) {
+    try {
+      await db.rpc('leave_dine_in_table', { p_device_id: getDeviceId() });
+    } catch (err) {
+      console.error(err);
+    }
+  }
+
+  openModeModal(null);
+}
+
+async function clearCart() {
   if (cart.length === 0) return;
   if (!confirm('Clear all items from your current cart?')) return;
   cart = [];
   pendingFoodId = null;
   saveCart();
   updateCart();
-
-  if (orderMode !== 'dine-in' || !assignedTable) {
-    stopStandbyPolling();
-    orderMode = null;
-    assignedTable = null;
-    localStorage.removeItem(CUSTOMER_NAME_KEY);
-    if (custNameEl) custNameEl.value = '';
-    saveSessionState();
-    updateModeSummary();
-    syncCustomerNameLock();
-    setStandbyUI(null);
-    openModeModal(null);
-  }
+  await resetModeForFirstOrderIfNeeded();
 }
 
 if (clearCartBtn) {
@@ -392,6 +409,7 @@ async function leaveTable() {
   await db.rpc('leave_dine_in_table', { p_device_id: getDeviceId() });
   orderMode = null;
   assignedTable = null;
+  hasPlacedOrderInSession = false;
   cart = [];
   localStorage.removeItem(CUSTOMER_NAME_KEY);
   if (custNameEl) custNameEl.value = '';
@@ -420,6 +438,7 @@ async function loadMyOrders() {
 
   const sessionId = localStorage.getItem(SESSION_ID_KEY);
   if (!sessionId) {
+    hasPlacedOrderInSession = false;
     myOrdersPanel.innerHTML = '';
     return;
   }
@@ -435,6 +454,8 @@ async function loadMyOrders() {
   }
 
   const orders = data || [];
+  hasPlacedOrderInSession = orders.length > 0;
+
   if (orders.length === 0 && !assignedTable) {
     myOrdersPanel.innerHTML = '';
     return;
@@ -543,7 +564,7 @@ async function addToCart(foodId) {
   commitItemToCart(foodId);
 }
 
-function changeQty(foodId, delta) {
+async function changeQty(foodId, delta) {
   const item = cart.find(i => i.id === foodId);
   if (!item) return;
 
@@ -554,6 +575,10 @@ function changeQty(foodId, delta) {
 
   saveCart();
   updateCart();
+
+  if (cart.length === 0) {
+    await resetModeForFirstOrderIfNeeded();
+  }
 }
 
 function updateCart() {
@@ -647,6 +672,8 @@ document.getElementById('checkout-form').addEventListener('submit', async (e) =>
     console.error(itemsError);
     return;
   }
+
+  hasPlacedOrderInSession = true;
 
   if (orderMode === 'dine-in') {
     localStorage.setItem(CUSTOMER_NAME_KEY, customerName);
