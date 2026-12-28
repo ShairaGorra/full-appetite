@@ -83,7 +83,23 @@
             </div>
 
             <div class="panel-card">
-              <h2>Menu Items</h2>
+              <div style="display:flex;justify-content:space-between;align-items:center;gap:12px;flex-wrap:wrap;margin-bottom:12px;">
+                <h2 style="margin:0;border:none;padding:0;">Menu Items</h2>
+                <input
+                  type="search"
+                  id="staff-menu-search"
+                  placeholder="Search menu item..."
+                  aria-label="Search menu item"
+                  style="max-width:260px;"
+                >
+              </div>
+              <div class="filters" id="staff-category-filters" role="tablist" aria-label="Menu categories">
+                <button type="button" class="filter-btn active" data-category="all">All</button>
+                <button type="button" class="filter-btn" data-category="Starters">Starters</button>
+                <button type="button" class="filter-btn" data-category="Mains">Mains</button>
+                <button type="button" class="filter-btn" data-category="Desserts">Desserts</button>
+                <button type="button" class="filter-btn" data-category="Drinks">Drinks</button>
+              </div>
               <div id="staff-menu-list"></div>
             </div>
           </div>
@@ -91,8 +107,17 @@
           <div id="tab-active-orders" class="staff-tab" style="display:none;">
             <div class="panel-card">
               <div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:12px;gap:12px;flex-wrap:wrap;">
-                <h2>Active Orders (Not Done)</h2>
+                <h2 style="margin:0;border:none;padding:0;">Active Orders (Not Done)</h2>
                 <button type="button" onclick="loadOrders()" class="small-btn">Refresh</button>
+              </div>
+              <div class="report-filters" style="margin-bottom:14px;">
+                <input type="search" id="staff-orders-search" placeholder="Search order #, customer, table, item...">
+                <select id="staff-orders-status" aria-label="Filter active orders by status">
+                  <option value="all">All Active Statuses</option>
+                  <option value="Pending">Pending</option>
+                  <option value="Preparing">Preparing</option>
+                  <option value="Ready to Serve">Ready to Serve</option>
+                </select>
               </div>
               <div id="orders-active-list"></div>
             </div>
@@ -126,11 +151,14 @@
   <script src="auth-guard.js"></script>
   <script>
     const SEEN_ACTIVE_ORDERS_KEY = 'full_appetite_seen_active_order_ids';
+    const FOOD_PLACEHOLDER_IMG = 'https://placehold.co/600x400?text=Full+Appetite';
 
     let staffUserId = null;
     let staffFoods = [];
     let staffCart = [];
+    let cachedActiveOrders = [];
     let currentTab = 'assisted';
+    let selectedMenuCategory = 'all';
     let latestActiveOrderIds = [];
     let ordersChannel = null;
 
@@ -142,6 +170,17 @@
     const activeOrdersDot = document.getElementById('active-orders-dot');
     const walkinTypeEl = document.getElementById('walkin-type');
     const walkinTableEl = document.getElementById('walkin-table');
+    const staffMenuSearchEl = document.getElementById('staff-menu-search');
+    const staffOrdersSearchEl = document.getElementById('staff-orders-search');
+    const staffOrdersStatusEl = document.getElementById('staff-orders-status');
+
+    function escapeHtml(text) {
+      return String(text ?? '')
+        .replace(/&/g, '&amp;')
+        .replace(/</g, '&lt;')
+        .replace(/>/g, '&gt;')
+        .replace(/"/g, '&quot;');
+    }
 
     function syncWalkinTableField() {
       const isDineIn = walkinTypeEl.value === 'dine-in';
@@ -209,6 +248,19 @@
       });
     });
 
+    document.querySelectorAll('#staff-category-filters .filter-btn').forEach(btn => {
+      btn.addEventListener('click', () => {
+        document.querySelectorAll('#staff-category-filters .filter-btn').forEach(b => b.classList.remove('active'));
+        btn.classList.add('active');
+        selectedMenuCategory = btn.dataset.category || 'all';
+        renderStaffMenu();
+      });
+    });
+
+    staffMenuSearchEl.addEventListener('input', renderStaffMenu);
+    staffOrdersSearchEl.addEventListener('input', renderFilteredActiveOrders);
+    staffOrdersStatusEl.addEventListener('change', renderFilteredActiveOrders);
+
     function formatOrderLocation(order) {
       if (order.order_type === 'dine-in' || order.table_number) {
         return `Dine-In • Table ${order.table_number || '?'}`;
@@ -256,6 +308,50 @@
       }
     }
 
+    function renderStaffMenu() {
+      const q = (staffMenuSearchEl?.value || '').trim().toLowerCase();
+
+      const filtered = staffFoods.filter(food => {
+        const matchesCat = selectedMenuCategory === 'all' || food.category === selectedMenuCategory;
+        if (!matchesCat) return false;
+        if (!q) return true;
+        return `${food.name || ''} ${food.category || ''} ${food.description || ''}`.toLowerCase().includes(q);
+      });
+
+      if (!filtered.length) {
+        staffMenuList.innerHTML = '<p class="empty-msg">No matching menu items.</p>';
+        return;
+      }
+
+      staffMenuList.innerHTML = filtered.map(food => {
+        const imgSrc = escapeHtml(food.image_url || FOOD_PLACEHOLDER_IMG);
+        return `
+          <div class="menu-manage-row">
+            <div class="menu-manage-item">
+              <img
+                src="${imgSrc}"
+                alt="${escapeHtml(food.name)}"
+                class="menu-thumb"
+                onerror="this.onerror=null;this.src='${FOOD_PLACEHOLDER_IMG}';"
+              >
+              <div>
+                <strong>${escapeHtml(food.name)}</strong> (${escapeHtml(food.category)}) — ₱${Number(food.price).toFixed(2)}<br>
+                <small>${food.is_available ? 'Available' : 'Sold Out'}</small>
+              </div>
+            </div>
+            <button
+              type="button"
+              class="small-btn"
+              ${food.is_available ? '' : 'disabled'}
+              onclick="addAssistedItem(${food.id})"
+            >
+              + Add
+            </button>
+          </div>
+        `;
+      }).join('');
+    }
+
     async function loadStaffMenu() {
       const { data, error } = await db
         .from('foods')
@@ -269,22 +365,7 @@
       }
 
       staffFoods = data || [];
-      staffMenuList.innerHTML = staffFoods.map(food => `
-        <div class="menu-manage-row">
-          <div>
-            <strong>${food.name}</strong> (${food.category}) — ₱${Number(food.price).toFixed(2)}<br>
-            <small>${food.is_available ? 'Available' : 'Sold Out'}</small>
-          </div>
-          <button
-            type="button"
-            class="small-btn"
-            ${food.is_available ? '' : 'disabled'}
-            onclick="addAssistedItem(${food.id})"
-          >
-            + Add
-          </button>
-        </div>
-      `).join('');
+      renderStaffMenu();
     }
 
     function addAssistedItem(foodId) {
@@ -313,7 +394,15 @@
       assistedCartEl.innerHTML = `
         ${staffCart.map(i => `
           <div class="menu-manage-row">
-            <span>${i.quantity}x ${i.name} — ₱${(i.price * i.quantity).toFixed(2)}</span>
+            <div class="menu-manage-item">
+              <img
+                src="${escapeHtml(i.image_url || FOOD_PLACEHOLDER_IMG)}"
+                alt="${escapeHtml(i.name)}"
+                class="menu-thumb"
+                onerror="this.onerror=null;this.src='${FOOD_PLACEHOLDER_IMG}';"
+              >
+              <span>${i.quantity}x ${escapeHtml(i.name)} — ₱${(i.price * i.quantity).toFixed(2)}</span>
+            </div>
             <div class="order-actions">
               <button type="button" class="small-btn" onclick="changeAssistedQty(${i.id}, -1)">-</button>
               <button type="button" class="small-btn" onclick="changeAssistedQty(${i.id}, 1)">+</button>
@@ -408,14 +497,14 @@
         return `
           <div class="order-card ${isFinished ? 'delivered' : ''}">
             <div class="order-top">
-              <h3>Order #${order.id} — ${order.customer_name}</h3>
-              <span class="status-badge ${order.status}">${order.status}</span>
+              <h3>Order #${order.id} — ${escapeHtml(order.customer_name)}</h3>
+              <span class="status-badge ${order.status}">${escapeHtml(order.status)}</span>
             </div>
-            <p><strong>${formatOrderLocation(order)}</strong> | <strong>Payment:</strong> ${order.payment_method}</p>
+            <p><strong>${escapeHtml(formatOrderLocation(order))}</strong> | <strong>Payment:</strong> ${escapeHtml(order.payment_method)}</p>
             <p><small>Placed: ${formatOrderTimestamp(order.created_at)}</small></p>
             <ul class="order-items-list">
               ${(order.order_items || []).map(item => `
-                <li>${item.quantity}x ${item.food_name} — ₱${(item.price * item.quantity).toFixed(2)}</li>
+                <li>${item.quantity}x ${escapeHtml(item.food_name)} — ₱${(item.price * item.quantity).toFixed(2)}</li>
               `).join('')}
             </ul>
             <p><strong>Total: ₱${Number(order.total_amount).toFixed(2)}</strong></p>
@@ -458,6 +547,21 @@
       }).join('');
     }
 
+    function renderFilteredActiveOrders() {
+      const q = (staffOrdersSearchEl?.value || '').trim().toLowerCase();
+      const statusFilter = staffOrdersStatusEl?.value || 'all';
+
+      const filtered = cachedActiveOrders.filter(o => {
+        if (statusFilter !== 'all' && o.status !== statusFilter) return false;
+        if (!q) return true;
+        const itemsText = (o.order_items || []).map(i => i.food_name || '').join(' ');
+        const haystack = `#${o.id} ${o.customer_name || ''} ${formatOrderLocation(o)} ${o.payment_method || ''} ${itemsText}`.toLowerCase();
+        return haystack.includes(q);
+      });
+
+      renderOrderCards(filtered, ordersActiveList, 'No matching active orders.');
+    }
+
     async function loadOrders() {
       const { data: orders, error } = await db
         .from('orders')
@@ -477,9 +581,10 @@
       const finishedOrders = list.filter(o => o.status === 'Delivered');
       const cancelledOrders = list.filter(o => o.status === 'Cancelled');
 
+      cachedActiveOrders = activeOrders;
       syncActiveOrdersDot(activeOrders);
 
-      renderOrderCards(activeOrders, ordersActiveList, 'No active orders right now.');
+      renderFilteredActiveOrders();
       renderOrderCards(finishedOrders, ordersFinishedList, 'No finished orders yet.');
       renderOrderCards(cancelledOrders, ordersCancelledList, 'No cancelled orders.');
     }
