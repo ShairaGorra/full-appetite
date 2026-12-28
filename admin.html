@@ -1,0 +1,406 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>Admin Panel — Full Appetite</title>
+  <link rel="stylesheet" href="style.css">
+  <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
+</head>
+<body>
+  <header class="navbar">
+    <div class="brand">
+      <h1>Full Appetite</h1>
+      <span>Admin Workspace</span>
+    </div>
+    <nav class="nav-links">
+      <a href="index.html" class="nav-link">Menu</a>
+      <button type="button" onclick="signOutPortal()" class="nav-link" style="border:none;cursor:pointer;">Sign Out</button>
+    </nav>
+  </header>
+
+  <main class="container">
+    <div id="auth-gate"></div>
+
+    <div id="panel-content" style="display:none;">
+      <div class="app-shell">
+        <aside class="sidebar">
+          <button type="button" class="side-btn active" data-tab="dashboard">Dashboard</button>
+          <button type="button" class="side-btn" data-tab="sales">Sales</button>
+          <button type="button" class="side-btn" data-tab="menu">Item Menu</button>
+          <button type="button" class="side-btn" data-tab="orders">Orders</button>
+          <button type="button" class="side-btn" data-tab="settings">Staff &amp; Settings</button>
+        </aside>
+
+        <section>
+          <div id="tab-dashboard" class="admin-tab">
+            <div class="kpi-grid">
+              <div class="kpi-card">
+                <span>Total Orders</span>
+                <strong id="kpi-orders">0</strong>
+              </div>
+              <div class="kpi-card">
+                <span>Total Cash / Revenue</span>
+                <strong id="kpi-revenue">₱0.00</strong>
+              </div>
+              <div class="kpi-card">
+                <span>Active Menu Items</span>
+                <strong id="kpi-foods">0</strong>
+              </div>
+            </div>
+            <div class="panel-card">
+              <h2>Recent Orders</h2>
+              <div id="dashboard-recent-orders"></div>
+            </div>
+          </div>
+
+          <div id="tab-sales" class="admin-tab" style="display:none;">
+            <div class="panel-card">
+              <h2>Sales Breakdown</h2>
+              <div id="sales-breakdown"></div>
+            </div>
+          </div>
+
+          <div id="tab-menu" class="admin-tab" style="display:none;">
+            <div class="panel-card">
+              <h2 id="food-form-title">Add New Food Item</h2>
+              <form id="food-form" class="panel-form">
+                <input type="hidden" id="edit-food-id">
+                <input type="text" id="food-name" placeholder="Food Name (e.g., Crispy Chicken Meal)" required>
+                <select id="food-category" required>
+                  <option value="Starters">Starters</option>
+                  <option value="Mains">Mains</option>
+                  <option value="Desserts">Desserts</option>
+                  <option value="Drinks">Drinks</option>
+                </select>
+                <input type="number" step="0.01" id="food-price" placeholder="Price in PHP (e.g., 150.00)" required>
+                <input type="text" id="food-image" placeholder="Image URL (optional)">
+                <textarea id="food-desc" placeholder="Short description" rows="2"></textarea>
+                <div class="order-actions">
+                  <button type="submit" class="primary-btn" id="food-submit-btn">Add to Menu</button>
+                  <button type="button" class="small-btn" id="cancel-edit-btn" style="display:none;" onclick="resetFoodForm()">Cancel Edit</button>
+                </div>
+              </form>
+            </div>
+
+            <div class="panel-card">
+              <h2>Current Menu</h2>
+              <div id="manage-list"></div>
+            </div>
+          </div>
+
+          <div id="tab-orders" class="admin-tab" style="display:none;">
+            <div class="panel-card">
+              <h2>All Orders (Includes Cancelled in Reports)</h2>
+              <div id="admin-orders-list"></div>
+            </div>
+          </div>
+
+          <div id="tab-settings" class="admin-tab" style="display:none;">
+            <div class="panel-card">
+              <h2>Add New Staff Account</h2>
+              <form id="create-staff-form" class="panel-form">
+                <input type="email" id="staff-email" placeholder="Staff Email" required>
+                <input type="password" id="staff-password" placeholder="Temporary Password (min 6 chars)" minlength="6" required>
+                <button type="submit" class="primary-btn">Create Staff</button>
+              </form>
+              <p id="staff-create-status" style="margin-top:10px;font-size:0.9rem;"></p>
+            </div>
+
+            <div class="panel-card">
+              <h2>Profiles</h2>
+              <div id="profiles-list"></div>
+            </div>
+          </div>
+        </section>
+      </div>
+    </div>
+  </main>
+
+  <script src="config.js"></script>
+  <script src="auth-guard.js"></script>
+  <script>
+    let adminFoods = [];
+    let adminOrders = [];
+
+    document.querySelectorAll('.side-btn').forEach(btn => {
+      btn.addEventListener('click', () => {
+        document.querySelectorAll('.side-btn').forEach(b => b.classList.remove('active'));
+        btn.classList.add('active');
+        const tab = btn.dataset.tab;
+        document.querySelectorAll('.admin-tab').forEach(el => el.style.display = 'none');
+        document.getElementById(`tab-${tab}`).style.display = 'block';
+      });
+    });
+
+    function formatOrderLocation(order) {
+      if (order.order_type === 'dine-in' || order.table_number) {
+        return `Dine-In • Table ${order.table_number || '?'}`;
+      }
+      if (order.order_type === 'take-out') {
+        return 'Take-Out • Counter Pickup';
+      }
+      return `Delivery • ${order.delivery_address || ''}`;
+    }
+
+    function formatOrderTimestamp(isoString) {
+      if (!isoString) return 'Time unavailable';
+      const date = new Date(isoString);
+      if (Number.isNaN(date.getTime())) return 'Time unavailable';
+      return date.toLocaleString('en-PH', {
+        timeZone: 'Asia/Manila',
+        year: 'numeric',
+        month: 'short',
+        day: 'numeric',
+        hour: '2-digit',
+        minute: '2-digit'
+      });
+    }
+
+    async function loadAdminData() {
+      const [{ data: foods, error: foodsErr }, { data: orders, error: ordersErr }] = await Promise.all([
+        db.from('foods').select('*').order('id', { ascending: false }),
+        db.from('orders').select('*, order_items(*)').order('created_at', { ascending: false })
+      ]);
+
+      if (foodsErr) console.error(foodsErr);
+      if (ordersErr) console.error(ordersErr);
+
+      adminFoods = foods || [];
+      adminOrders = orders || [];
+
+      renderKPIs();
+      renderSales();
+      renderMenuManage();
+      renderAdminOrders();
+      loadProfiles();
+    }
+
+    function renderKPIs() {
+      const validOrders = adminOrders.filter(o => o.status !== 'Cancelled');
+      const totalRevenue = validOrders.reduce((sum, o) => sum + Number(o.total_amount || 0), 0);
+      const activeFoods = adminFoods.filter(f => f.is_available).length;
+
+      document.getElementById('kpi-orders').textContent = validOrders.length;
+      document.getElementById('kpi-revenue').textContent = `₱${totalRevenue.toFixed(2)}`;
+      document.getElementById('kpi-foods').textContent = activeFoods;
+
+      document.getElementById('dashboard-recent-orders').innerHTML = adminOrders.slice(0, 5).map(o => `
+        <div class="menu-manage-row">
+          <div>
+            <strong>Order #${o.id} — ${o.customer_name}</strong> (${formatOrderLocation(o)})<br>
+            <small>${o.status} • ${o.payment_method} • ${formatOrderTimestamp(o.created_at)}</small>
+          </div>
+          <strong>₱${Number(o.total_amount).toFixed(2)}</strong>
+        </div>
+      `).join('') || '<p class="empty-msg">No orders yet.</p>';
+    }
+
+    function renderSales() {
+      const byType = { 'dine-in': 0, 'take-out': 0, delivery: 0 };
+      const byPayment = {};
+      let cancelledCount = 0;
+      let cancelledAmount = 0;
+
+      for (const o of adminOrders) {
+        const amt = Number(o.total_amount || 0);
+        if (o.status === 'Cancelled') {
+          cancelledCount += 1;
+          cancelledAmount += amt;
+          continue;
+        }
+        const typeKey = o.order_type === 'dine-in'
+          ? 'dine-in'
+          : (o.order_type === 'take-out' ? 'take-out' : 'delivery');
+        byType[typeKey] += amt;
+        const payKey = o.payment_method || 'Other';
+        byPayment[payKey] = (byPayment[payKey] || 0) + amt;
+      }
+
+      document.getElementById('sales-breakdown').innerHTML = `
+        <p><strong>Dine-In Sales:</strong> ₱${byType['dine-in'].toFixed(2)}</p>
+        <p><strong>Take-Out Sales:</strong> ₱${byType['take-out'].toFixed(2)}</p>
+        ${byType.delivery > 0 ? `<p><strong>Delivery Sales:</strong> ₱${byType.delivery.toFixed(2)}</p>` : ''}
+        <hr style="margin:12px 0;">
+        ${Object.entries(byPayment).map(([method, sum]) => `
+          <p><strong>${method}:</strong> ₱${sum.toFixed(2)}</p>
+        `).join('') || '<p class="empty-msg">No sales recorded yet.</p>'}
+        <hr style="margin:12px 0;">
+        <p><strong>Cancelled Orders (Excluded from Revenue):</strong> ${cancelledCount} (₱${cancelledAmount.toFixed(2)})</p>
+      `;
+    }
+
+    function renderMenuManage() {
+      document.getElementById('manage-list').innerHTML = adminFoods.map(food => `
+        <div class="menu-manage-row">
+          <div>
+            <strong>${food.name}</strong> (${food.category}) — ₱${Number(food.price).toFixed(2)}<br>
+            <small>${food.is_available ? 'Available' : 'Sold Out'}</small>
+          </div>
+          <div class="order-actions">
+            <button type="button" class="small-btn" onclick="startEditFood(${food.id})">Edit</button>
+            <button type="button" class="small-btn" onclick="toggleAvailability(${food.id}, ${!food.is_available})">
+              ${food.is_available ? 'Mark Sold Out' : 'Mark Available'}
+            </button>
+            <button type="button" class="small-btn danger" onclick="deleteFood(${food.id})">Delete</button>
+          </div>
+        </div>
+      `).join('') || '<p class="empty-msg">No menu items yet.</p>';
+    }
+
+    function startEditFood(id) {
+      const food = adminFoods.find(f => f.id === id);
+      if (!food) return;
+      document.getElementById('edit-food-id').value = food.id;
+      document.getElementById('food-name').value = food.name;
+      document.getElementById('food-category').value = food.category;
+      document.getElementById('food-price').value = food.price;
+      document.getElementById('food-image').value = food.image_url || '';
+      document.getElementById('food-desc').value = food.description || '';
+      document.getElementById('food-form-title').textContent = `Edit Food #${food.id}`;
+      document.getElementById('food-submit-btn').textContent = 'Save Changes';
+      document.getElementById('cancel-edit-btn').style.display = 'inline-block';
+    }
+
+    function resetFoodForm() {
+      document.getElementById('food-form').reset();
+      document.getElementById('edit-food-id').value = '';
+      document.getElementById('food-form-title').textContent = 'Add New Food Item';
+      document.getElementById('food-submit-btn').textContent = 'Add to Menu';
+      document.getElementById('cancel-edit-btn').style.display = 'none';
+    }
+
+    document.getElementById('food-form').addEventListener('submit', async (e) => {
+      e.preventDefault();
+      const editId = document.getElementById('edit-food-id').value;
+      const payload = {
+        name: document.getElementById('food-name').value.trim(),
+        category: document.getElementById('food-category').value,
+        price: Number(document.getElementById('food-price').value),
+        image_url: document.getElementById('food-image').value.trim() || null,
+        description: document.getElementById('food-desc').value.trim()
+      };
+
+      const { error } = editId
+        ? await db.from('foods').update(payload).eq('id', Number(editId))
+        : await db.from('foods').insert({ ...payload, is_available: true });
+
+      if (error) {
+        alert('Failed to save menu item.');
+        console.error(error);
+        return;
+      }
+
+      resetFoodForm();
+      loadAdminData();
+    });
+
+    async function toggleAvailability(id, nextState) {
+      await db.from('foods').update({ is_available: nextState }).eq('id', id);
+      loadAdminData();
+    }
+
+    async function deleteFood(id) {
+      if (!confirm('Delete this item?')) return;
+      await db.from('foods').delete().eq('id', id);
+      loadAdminData();
+    }
+
+    function renderAdminOrders() {
+      document.getElementById('admin-orders-list').innerHTML = adminOrders.map(order => {
+        const isLocked = order.status === 'Delivered' || order.status === 'Cancelled';
+        return `
+          <div class="order-card ${order.status === 'Delivered' ? 'delivered' : ''}">
+            <div class="order-top">
+              <h3>Order #${order.id} — ${order.customer_name}</h3>
+              <span class="status-badge ${order.status}">${order.status}</span>
+            </div>
+            <p><strong>${formatOrderLocation(order)}</strong> | <strong>Payment:</strong> ${order.payment_method}</p>
+            <p><small>Placed: ${formatOrderTimestamp(order.created_at)}</small></p>
+            <ul class="order-items-list">
+              ${(order.order_items || []).map(item => `
+                <li>${item.quantity}x ${item.food_name} — ₱${(item.price * item.quantity).toFixed(2)}</li>
+              `).join('')}
+            </ul>
+            <p><strong>Total: ₱${Number(order.total_amount).toFixed(2)}</strong></p>
+            <div class="order-actions">
+              <button type="button" class="small-btn" ${isLocked ? 'disabled' : ''} onclick="updateAdminOrderStatus(${order.id}, 'Preparing')">Preparing</button>
+              <button type="button" class="small-btn" ${isLocked ? 'disabled' : ''} onclick="updateAdminOrderStatus(${order.id}, 'Out for Delivery')">Out for Delivery</button>
+              <button type="button" class="small-btn deliver" ${isLocked ? 'disabled' : ''} onclick="updateAdminOrderStatus(${order.id}, 'Delivered')">Mark Delivered</button>
+              <button type="button" class="small-btn danger" ${isLocked ? 'disabled' : ''} onclick="cancelOrderAdmin(${order.id})">Cancel Order</button>
+            </div>
+          </div>
+        `;
+      }).join('') || '<p class="empty-msg">No orders yet.</p>';
+    }
+
+    async function updateAdminOrderStatus(orderId, status) {
+      const { error } = await db.from('orders').update({ status }).eq('id', orderId);
+      if (error) {
+        alert('Failed to update order status.');
+        console.error(error);
+        return;
+      }
+      loadAdminData();
+    }
+
+    async function cancelOrderAdmin(orderId) {
+      if (!confirm(`Cancel Order #${orderId}? It will stay in reports and free the table.`)) return;
+      const { error } = await db.rpc('admin_cancel_order', { p_order_id: orderId });
+      if (error) {
+        alert(error.message || 'Failed to cancel order.');
+        console.error(error);
+        return;
+      }
+      loadAdminData();
+    }
+
+    async function loadProfiles() {
+      const { data, error } = await db.from('profiles').select('id, role').order('role');
+      const box = document.getElementById('profiles-list');
+      if (error || !data) {
+        box.innerHTML = '<p class="empty-msg">Could not load profiles.</p>';
+        return;
+      }
+      box.innerHTML = data.map(p => `
+        <div class="menu-manage-row">
+          <span>${p.id}</span>
+          <strong>${p.role}</strong>
+        </div>
+      `).join('');
+    }
+
+    document.getElementById('create-staff-form').addEventListener('submit', async (e) => {
+      e.preventDefault();
+      const statusEl = document.getElementById('staff-create-status');
+      const email = document.getElementById('staff-email').value.trim();
+      const password = document.getElementById('staff-password').value;
+
+      const { data: { session } } = await db.auth.getSession();
+      if (!session) return;
+
+      statusEl.textContent = 'Creating staff account...';
+      const res = await fetch(`${SUPABASE_URL}/functions/v1/create-staff`, {
+        method: 'POST',
+        headers: {
+          'Content-Type': 'application/json',
+          'Authorization': `Bearer ${session.access_token}`
+        },
+        body: JSON.stringify({ email, password })
+      });
+
+      const body = await res.text();
+      if (!res.ok) {
+        statusEl.textContent = `Could not create staff (${res.status}): ${body}`;
+        return;
+      }
+
+      statusEl.textContent = `Staff account created for ${email}.`;
+      e.target.reset();
+      loadProfiles();
+    });
+
+    requireRole(['admin'], loadAdminData, 'Admin');
+  </script>
+</body>
+</html>

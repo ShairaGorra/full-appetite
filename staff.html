@@ -1,0 +1,548 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>Staff Portal — Full Appetite</title>
+  <link rel="stylesheet" href="style.css">
+  <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
+</head>
+<body>
+  <header class="navbar">
+    <div class="brand">
+      <h1>Full Appetite</h1>
+      <span>Staff Assisted Ordering &amp; Orders</span>
+    </div>
+    <nav class="nav-links">
+      <a href="index.html" class="nav-link">Customer Menu</a>
+      <button type="button" onclick="signOutPortal()" class="nav-link" style="border:none;cursor:pointer;">Sign Out</button>
+    </nav>
+  </header>
+
+  <main class="container">
+    <div id="auth-gate"></div>
+
+    <div id="panel-content" style="display:none;">
+      <div class="app-shell">
+        <aside class="sidebar">
+          <button type="button" class="side-btn active" data-tab="assisted">
+            <span>Menu (Assisted Order)</span>
+          </button>
+          <button type="button" class="side-btn" data-tab="active-orders" id="active-orders-btn">
+            <span>Active Orders</span>
+            <span id="active-orders-dot" class="active-dot" style="display:none;" aria-label="New active orders"></span>
+          </button>
+          <button type="button" class="side-btn" data-tab="finished-orders">
+            <span>Finished Orders</span>
+          </button>
+          <button type="button" class="side-btn" data-tab="cancelled-orders">
+            <span>Cancelled Orders</span>
+          </button>
+        </aside>
+
+        <section>
+          <div id="tab-assisted" class="staff-tab">
+            <div class="panel-card">
+              <h2>Assisted Walk-In Order</h2>
+              <form id="assisted-order-form" class="panel-form">
+                <input type="text" id="walkin-name" placeholder="Customer Name" required>
+                <select id="walkin-type" required>
+                  <option value="dine-in">Dine-In (Table 1–20)</option>
+                  <option value="take-out">Take-Out</option>
+                </select>
+                <select id="walkin-table" required>
+                  <option value="">Select Table (1–20)</option>
+                  <option value="1">Table 1</option>
+                  <option value="2">Table 2</option>
+                  <option value="3">Table 3</option>
+                  <option value="4">Table 4</option>
+                  <option value="5">Table 5</option>
+                  <option value="6">Table 6</option>
+                  <option value="7">Table 7</option>
+                  <option value="8">Table 8</option>
+                  <option value="9">Table 9</option>
+                  <option value="10">Table 10</option>
+                  <option value="11">Table 11</option>
+                  <option value="12">Table 12</option>
+                  <option value="13">Table 13</option>
+                  <option value="14">Table 14</option>
+                  <option value="15">Table 15</option>
+                  <option value="16">Table 16</option>
+                  <option value="17">Table 17</option>
+                  <option value="18">Table 18</option>
+                  <option value="19">Table 19</option>
+                  <option value="20">Table 20</option>
+                </select>
+                <select id="walkin-payment" required>
+                  <option value="Cash">Cash</option>
+                  <option value="GCash">GCash</option>
+                </select>
+                <button type="submit" class="primary-btn">Submit Walk-In Order</button>
+              </form>
+              <div id="assisted-cart" style="margin-top:14px;"></div>
+            </div>
+
+            <div class="panel-card">
+              <h2>Menu Items</h2>
+              <div id="staff-menu-list"></div>
+            </div>
+          </div>
+
+          <div id="tab-active-orders" class="staff-tab" style="display:none;">
+            <div class="panel-card">
+              <div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:12px;gap:12px;flex-wrap:wrap;">
+                <h2>Active Orders (Not Done)</h2>
+                <button type="button" onclick="loadOrders()" class="small-btn">Refresh</button>
+              </div>
+              <div id="orders-active-list"></div>
+            </div>
+          </div>
+
+          <div id="tab-finished-orders" class="staff-tab" style="display:none;">
+            <div class="panel-card">
+              <div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:12px;gap:12px;flex-wrap:wrap;">
+                <h2>Finished Orders (Delivered)</h2>
+                <button type="button" onclick="loadOrders()" class="small-btn">Refresh</button>
+              </div>
+              <div id="orders-finished-list"></div>
+            </div>
+          </div>
+
+          <div id="tab-cancelled-orders" class="staff-tab" style="display:none;">
+            <div class="panel-card">
+              <div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:12px;gap:12px;flex-wrap:wrap;">
+                <h2>Cancelled Orders</h2>
+                <button type="button" onclick="loadOrders()" class="small-btn">Refresh</button>
+              </div>
+              <div id="orders-cancelled-list"></div>
+            </div>
+          </div>
+        </section>
+      </div>
+    </div>
+  </main>
+
+  <script src="config.js"></script>
+  <script src="auth-guard.js"></script>
+  <script>
+    const SEEN_ACTIVE_ORDERS_KEY = 'full_appetite_seen_active_order_ids';
+
+    let staffUserId = null;
+    let staffFoods = [];
+    let staffCart = [];
+    let currentTab = 'assisted';
+    let latestActiveOrderIds = [];
+    let ordersChannel = null;
+
+    const ordersActiveList = document.getElementById('orders-active-list');
+    const ordersFinishedList = document.getElementById('orders-finished-list');
+    const ordersCancelledList = document.getElementById('orders-cancelled-list');
+    const staffMenuList = document.getElementById('staff-menu-list');
+    const assistedCartEl = document.getElementById('assisted-cart');
+    const activeOrdersDot = document.getElementById('active-orders-dot');
+    const walkinTypeEl = document.getElementById('walkin-type');
+    const walkinTableEl = document.getElementById('walkin-table');
+
+    function syncWalkinTableField() {
+      const isDineIn = walkinTypeEl.value === 'dine-in';
+      walkinTableEl.required = isDineIn;
+      walkinTableEl.disabled = !isDineIn;
+      if (!isDineIn) {
+        walkinTableEl.value = '';
+      }
+    }
+
+    walkinTypeEl.addEventListener('change', syncWalkinTableField);
+
+    function getSeenActiveOrderIds() {
+      try {
+        const raw = localStorage.getItem(SEEN_ACTIVE_ORDERS_KEY);
+        const parsed = raw ? JSON.parse(raw) : [];
+        return Array.isArray(parsed) ? parsed.map(Number) : [];
+      } catch {
+        return [];
+      }
+    }
+
+    function saveSeenActiveOrderIds(ids) {
+      localStorage.setItem(SEEN_ACTIVE_ORDERS_KEY, JSON.stringify(ids));
+    }
+
+    function setActiveOrdersDot(show) {
+      if (!activeOrdersDot) return;
+      activeOrdersDot.style.display = show ? 'inline-block' : 'none';
+    }
+
+    function syncActiveOrdersDot(activeOrders) {
+      const ids = activeOrders.map(o => Number(o.id));
+      latestActiveOrderIds = ids;
+
+      if (currentTab === 'active-orders') {
+        saveSeenActiveOrderIds(ids);
+        setActiveOrdersDot(false);
+        return;
+      }
+
+      const seen = new Set(getSeenActiveOrderIds());
+      const hasNewOrder = ids.some(id => !seen.has(id));
+      setActiveOrdersDot(hasNewOrder);
+    }
+
+    document.querySelectorAll('.side-btn').forEach(btn => {
+      btn.addEventListener('click', () => {
+        document.querySelectorAll('.side-btn').forEach(b => b.classList.remove('active'));
+        btn.classList.add('active');
+        const tab = btn.dataset.tab;
+        currentTab = tab;
+        document.querySelectorAll('.staff-tab').forEach(el => el.style.display = 'none');
+        document.getElementById(`tab-${tab}`).style.display = 'block';
+
+        if (tab === 'active-orders') {
+          saveSeenActiveOrderIds(latestActiveOrderIds);
+          setActiveOrdersDot(false);
+          loadOrders();
+        } else if (tab === 'finished-orders' || tab === 'cancelled-orders') {
+          loadOrders();
+        } else if (tab === 'assisted') {
+          refreshStaffOccupiedTables();
+        }
+      });
+    });
+
+    function formatOrderLocation(order) {
+      if (order.order_type === 'dine-in' || order.table_number) {
+        return `Dine-In • Table ${order.table_number || '?'}`;
+      }
+      if (order.order_type === 'take-out') {
+        return 'Take-Out • Counter Pickup';
+      }
+      return `Delivery • ${order.delivery_address || ''}`;
+    }
+
+    function formatOrderTimestamp(isoString) {
+      if (!isoString) return 'Time unavailable';
+      const date = new Date(isoString);
+      if (Number.isNaN(date.getTime())) return 'Time unavailable';
+      return date.toLocaleString('en-PH', {
+        timeZone: 'Asia/Manila',
+        year: 'numeric',
+        month: 'short',
+        day: 'numeric',
+        hour: '2-digit',
+        minute: '2-digit'
+      });
+    }
+
+    async function refreshStaffOccupiedTables() {
+      if (!walkinTableEl || walkinTableEl.disabled) return;
+
+      const { data, error } = await db.rpc('get_occupied_tables');
+      if (error) {
+        console.error(error);
+        return;
+      }
+
+      const occupied = new Set((data || []).map(row => String(row.table_number).trim()));
+
+      Array.from(walkinTableEl.options).forEach(opt => {
+        if (!opt.value) return;
+        const isTaken = occupied.has(opt.value);
+        opt.disabled = isTaken;
+        opt.textContent = isTaken ? `Table ${opt.value} (Occupied)` : `Table ${opt.value}`;
+      });
+
+      if (walkinTableEl.value && occupied.has(walkinTableEl.value)) {
+        walkinTableEl.value = '';
+      }
+    }
+
+    async function loadStaffMenu() {
+      const { data, error } = await db
+        .from('foods')
+        .select('*')
+        .order('name');
+
+      if (error) {
+        console.error(error);
+        staffMenuList.innerHTML = '<p class="empty-msg">Could not load menu.</p>';
+        return;
+      }
+
+      staffFoods = data || [];
+      staffMenuList.innerHTML = staffFoods.map(food => `
+        <div class="menu-manage-row">
+          <div>
+            <strong>${food.name}</strong> (${food.category}) — ₱${Number(food.price).toFixed(2)}<br>
+            <small>${food.is_available ? 'Available' : 'Sold Out'}</small>
+          </div>
+          <button
+            type="button"
+            class="small-btn"
+            ${food.is_available ? '' : 'disabled'}
+            onclick="addAssistedItem(${food.id})"
+          >
+            + Add
+          </button>
+        </div>
+      `).join('');
+    }
+
+    function addAssistedItem(foodId) {
+      const food = staffFoods.find(f => f.id === foodId);
+      if (!food || !food.is_available) return;
+      const existing = staffCart.find(i => i.id === foodId);
+      if (existing) existing.quantity += 1;
+      else staffCart.push({ ...food, quantity: 1 });
+      renderAssistedCart();
+    }
+
+    function changeAssistedQty(foodId, delta) {
+      const item = staffCart.find(i => i.id === foodId);
+      if (!item) return;
+      item.quantity += delta;
+      if (item.quantity <= 0) staffCart = staffCart.filter(i => i.id !== foodId);
+      renderAssistedCart();
+    }
+
+    function renderAssistedCart() {
+      if (staffCart.length === 0) {
+        assistedCartEl.innerHTML = '<p class="empty-msg">No items selected for this walk-in customer.</p>';
+        return;
+      }
+      const total = staffCart.reduce((sum, i) => sum + i.price * i.quantity, 0);
+      assistedCartEl.innerHTML = `
+        ${staffCart.map(i => `
+          <div class="menu-manage-row">
+            <span>${i.quantity}x ${i.name} — ₱${(i.price * i.quantity).toFixed(2)}</span>
+            <div class="order-actions">
+              <button type="button" class="small-btn" onclick="changeAssistedQty(${i.id}, -1)">-</button>
+              <button type="button" class="small-btn" onclick="changeAssistedQty(${i.id}, 1)">+</button>
+            </div>
+          </div>
+        `).join('')}
+        <p style="margin-top:8px;"><strong>Total: ₱${total.toFixed(2)}</strong></p>
+      `;
+    }
+
+    document.getElementById('assisted-order-form').addEventListener('submit', async (e) => {
+      e.preventDefault();
+      if (staffCart.length === 0) {
+        alert('Add at least one menu item first.');
+        return;
+      }
+
+      const name = document.getElementById('walkin-name').value.trim();
+      const orderType = walkinTypeEl.value;
+      const tableNumber = orderType === 'dine-in' ? walkinTableEl.value.trim() : null;
+      const payment = document.getElementById('walkin-payment').value;
+      const totalAmount = staffCart.reduce((sum, i) => sum + i.price * i.quantity, 0);
+
+      if (orderType === 'dine-in' && !/^(?:[1-9]|1[0-9]|20)$/.test(tableNumber || '')) {
+        alert('Please choose a valid table from 1 to 20.');
+        refreshStaffOccupiedTables();
+        return;
+      }
+
+      const { data: orderData, error: orderError } = await db
+        .from('orders')
+        .insert({
+          order_type: orderType,
+          customer_name: name,
+          table_number: tableNumber,
+          contact_number: orderType === 'dine-in' ? 'Walk-In' : 'Take-Out',
+          delivery_address: orderType === 'dine-in' ? `Table ${tableNumber}` : 'Counter Pickup',
+          payment_method: payment,
+          total_amount: totalAmount,
+          status: 'Pending',
+          created_by_staff: staffUserId
+        })
+        .select()
+        .single();
+
+      if (orderError) {
+        const msg = orderError.message?.includes('currently occupied')
+          ? `Table ${tableNumber} is already occupied.`
+          : (orderError.message || 'Failed to create walk-in order.');
+        alert(msg);
+        refreshStaffOccupiedTables();
+        console.error(orderError);
+        return;
+      }
+
+      const itemsPayload = staffCart.map(i => ({
+        order_id: orderData.id,
+        food_id: i.id,
+        food_name: i.name,
+        quantity: i.quantity,
+        price: i.price
+      }));
+
+      const { error: itemsError } = await db.from('order_items').insert(itemsPayload);
+      if (itemsError) {
+        alert('Order saved, but items failed.');
+        console.error(itemsError);
+        return;
+      }
+
+      const label = orderType === 'dine-in' ? `Table ${tableNumber}` : 'Take-Out';
+      alert(`Walk-in Order #${orderData.id} placed (${label}).`);
+      staffCart = [];
+      renderAssistedCart();
+      e.target.reset();
+      syncWalkinTableField();
+      refreshStaffOccupiedTables();
+      loadOrders();
+    });
+
+    function renderOrderCards(orders, container, emptyText) {
+      if (!orders || orders.length === 0) {
+        container.innerHTML = `<p class="empty-msg">${emptyText}</p>`;
+        return;
+      }
+
+      container.innerHTML = orders.map(order => {
+        const isFinished = order.status === 'Delivered';
+        const isCancelled = order.status === 'Cancelled';
+        const isLocked = isFinished || isCancelled;
+
+        return `
+          <div class="order-card ${isFinished ? 'delivered' : ''}">
+            <div class="order-top">
+              <h3>Order #${order.id} — ${order.customer_name}</h3>
+              <span class="status-badge ${order.status}">${order.status}</span>
+            </div>
+            <p><strong>${formatOrderLocation(order)}</strong> | <strong>Payment:</strong> ${order.payment_method}</p>
+            <p><small>Placed: ${formatOrderTimestamp(order.created_at)}</small></p>
+            <ul class="order-items-list">
+              ${(order.order_items || []).map(item => `
+                <li>${item.quantity}x ${item.food_name} — ₱${(item.price * item.quantity).toFixed(2)}</li>
+              `).join('')}
+            </ul>
+            <p><strong>Total: ₱${Number(order.total_amount).toFixed(2)}</strong></p>
+            <div class="order-actions">
+              <button
+                type="button"
+                class="small-btn"
+                ${isLocked ? 'disabled' : ''}
+                onclick="updateStatus(${order.id}, 'Preparing')"
+              >
+                Preparing
+              </button>
+              <button
+                type="button"
+                class="small-btn"
+                ${isLocked ? 'disabled' : ''}
+                onclick="updateStatus(${order.id}, 'Ready to Serve')"
+              >
+                Ready to Serve
+              </button>
+              <button
+                type="button"
+                class="small-btn deliver"
+                ${isLocked ? 'disabled' : ''}
+                onclick="updateStatus(${order.id}, 'Delivered')"
+              >
+                Mark Delivered
+              </button>
+              <button
+                type="button"
+                class="small-btn danger"
+                ${isLocked ? 'disabled' : ''}
+                onclick="cancelOrderStaff(${order.id})"
+              >
+                Cancel Order
+              </button>
+            </div>
+          </div>
+        `;
+      }).join('');
+    }
+
+    async function loadOrders() {
+      const { data: orders, error } = await db
+        .from('orders')
+        .select('*, order_items(*)')
+        .order('created_at', { ascending: false });
+
+      if (error) {
+        console.error(error);
+        ordersActiveList.innerHTML = '<p class="empty-msg">Could not load orders.</p>';
+        ordersFinishedList.innerHTML = '';
+        ordersCancelledList.innerHTML = '';
+        return;
+      }
+
+      const list = orders || [];
+      const activeOrders = list.filter(o => o.status !== 'Delivered' && o.status !== 'Cancelled');
+      const finishedOrders = list.filter(o => o.status === 'Delivered');
+      const cancelledOrders = list.filter(o => o.status === 'Cancelled');
+
+      syncActiveOrdersDot(activeOrders);
+
+      renderOrderCards(activeOrders, ordersActiveList, 'No active orders right now.');
+      renderOrderCards(finishedOrders, ordersFinishedList, 'No finished orders yet.');
+      renderOrderCards(cancelledOrders, ordersCancelledList, 'No cancelled orders.');
+    }
+
+    function subscribeToOrdersRealtime() {
+      if (ordersChannel) {
+        db.removeChannel(ordersChannel);
+      }
+
+      ordersChannel = db
+        .channel('staff-orders-live')
+        .on(
+          'postgres_changes',
+          { event: '*', schema: 'public', table: 'orders' },
+          () => {
+            refreshStaffOccupiedTables();
+            loadOrders();
+          }
+        )
+        .subscribe();
+    }
+
+    async function updateStatus(orderId, newStatus) {
+      const { error } = await db.from('orders').update({ status: newStatus }).eq('id', orderId);
+      if (error) {
+        alert(error.message || 'Failed to update status.');
+        console.error(error);
+        return;
+      }
+      refreshStaffOccupiedTables();
+      loadOrders();
+    }
+
+    async function cancelOrderStaff(orderId) {
+      if (!confirm(`Cancel Order #${orderId}? The table will be freed and it will move to Cancelled Orders.`)) {
+        return;
+      }
+
+      const { error } = await db
+        .from('orders')
+        .update({ status: 'Cancelled' })
+        .eq('id', orderId);
+
+      if (error) {
+        alert(error.message || 'Failed to cancel order. Check RLS/permissions if staff cannot cancel directly.');
+        console.error(error);
+        return;
+      }
+
+      refreshStaffOccupiedTables();
+      loadOrders();
+    }
+
+    requireRole(['staff', 'admin'], async () => {
+      const { data: { session } } = await db.auth.getSession();
+      staffUserId = session?.user?.id || null;
+      syncWalkinTableField();
+      renderAssistedCart();
+      refreshStaffOccupiedTables();
+      loadStaffMenu();
+      await loadOrders();
+      subscribeToOrdersRealtime();
+    }, 'Staff');
+  </script>
+</body>
+</html>

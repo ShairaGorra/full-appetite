@@ -1,0 +1,96 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>Full Appetite — Dine-In &amp; Take-Out Ordering</title>
+  <link rel="stylesheet" href="style.css">
+  <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
+</head>
+<body>
+  <header class="navbar">
+    <div class="brand">
+      <h1>Full Appetite</h1>
+      <span>Dine-In (auto-assigned Tables 1–20) &amp; Take-Out</span>
+    </div>
+    <button id="cart-btn" class="cart-btn">Order (<span id="cart-count">0</span>)</button>
+  </header>
+
+  <div id="standby-banner" class="standby-banner" style="display:none;" role="status" aria-live="polite">
+    <strong id="standby-text">No tables available right now — please standby.</strong>
+  </div>
+
+  <section class="hero">
+    <h2>What are you craving today?</h2>
+    <p>Pick your favorites, choose Dine-In or Take-Out on your first item, and we'll take care of the rest.</p>
+    <div class="search-wrap">
+      <input type="text" id="search-input" class="search-input" placeholder="Search for chicken, burger, sisig, drinks...">
+    </div>
+  </section>
+
+  <main class="container">
+    <section id="my-orders-panel" tabindex="-1"></section>
+
+    <div class="filters">
+      <button class="filter-btn active" data-category="All">All</button>
+      <button class="filter-btn" data-category="Starters">Starters</button>
+      <button class="filter-btn" data-category="Mains">Mains</button>
+      <button class="filter-btn" data-category="Desserts">Desserts</button>
+      <button class="filter-btn" data-category="Drinks">Drinks</button>
+    </div>
+
+    <div id="menu-grid" class="menu-grid"></div>
+  </main>
+
+  <footer class="site-footer">
+    <span>Full Appetite — Dine-In &amp; Take-Out</span>
+    <div class="subtle-portal-links">
+      <a href="staff.html">Staff portal</a>
+      <a href="admin.html">Admin portal</a>
+    </div>
+  </footer>
+
+  <div id="mode-modal" class="mode-modal" style="display:none;" role="dialog" aria-modal="true" aria-labelledby="mode-modal-title">
+    <div class="mode-card">
+      <h3 id="mode-modal-title">How would you like your order?</h3>
+      <p>Dine-In auto-assigns an available table (1–20) for your device until you leave.</p>
+      <div class="mode-actions">
+        <button type="button" id="choose-dine-in" class="order-btn">Dine-In</button>
+        <button type="button" id="choose-take-out" class="small-btn">Take-Out</button>
+      </div>
+    </div>
+  </div>
+
+  <aside id="cart-drawer" class="cart-drawer">
+    <div class="cart-header">
+      <h2>Your Order</h2>
+      <button id="close-cart" type="button" aria-label="Close cart">✕</button>
+    </div>
+    <div id="cart-items" class="cart-items"></div>
+    <div class="cart-footer">
+      <p class="total-row">
+        <span>Total:</span>
+        <strong>₱<span id="cart-total">0.00</span></strong>
+      </p>
+      <form id="checkout-form" class="panel-form">
+        <div id="order-mode-summary" class="mode-summary">Mode: Not selected</div>
+        <input type="text" id="cust-name" placeholder="Your Name" required>
+        <select id="cust-payment" required>
+          <option value="Cash">Cash (at counter/table)</option>
+          <option value="GCash">GCash</option>
+        </select>
+        <button type="submit" class="order-btn">Place Order</button>
+        <button type="button" id="clear-cart-btn" class="clear-cart-btn">Clear All</button>
+      </form>
+    </div>
+  </aside>
+
+  <div id="order-toast" class="order-toast" role="status" aria-live="polite">
+    <span>Order placed! View &amp; track it here.</span>
+    <button type="button" id="toast-view-btn">View Order ↓</button>
+  </div>
+
+  <script src="config.js"></script>
+  <script src="app.js"></script>
+</body>
+</html>
